@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Meteor Kaçışı</title>
+<style>
+body{margin:0;background:#0b1020;color:#fff;font-family:Arial,Helvetica,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh}
+#app{width:380px;max-width:95vw}
+.card{background:#12183a;border-radius:18px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+h1,h2{text-align:center}
+button{width:100%;margin-top:10px;padding:12px;border-radius:14px;border:none;background:#5b7cfa;color:#fff;font-size:16px;cursor:pointer}
+button.secondary{background:#1b2240}
+canvas{display:block;margin:10px auto;background:#0f1535;border-radius:14px}
+.hud{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}
+input{width:100%;padding:10px;border-radius:12px;border:none;margin-bottom:8px}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- MENU -->
+<div class="card" id="menu">
+<h1>🚀 Meteor Kaçışı</h1>
+<input id="username" placeholder="Kullanıcı adın">
+<button onclick="startGame()">Oyuna Başla</button>
+<button class="secondary" onclick="openMarket()">🛒 Market</button>
+<button class="secondary" onclick="showScores()">🏆 Skorlar</button>
+</div>
+
+<!-- GAME -->
+<div class="card" id="game" style="display:none">
+<div class="hud">
+<div id="coinText">🪙 0</div>
+<div id="scoreText">Skor: 0</div>
+</div>
+<canvas id="c" width="320" height="460"></canvas>
+<button class="secondary" onclick="backMenu()">Menüye Dön</button>
+</div>
+
+<!-- MARKET -->
+<div class="card" id="market" style="display:none">
+<h2>🛒 Market</h2>
+<p id="marketCoins">Coin: 0</p>
+<button onclick="buyShield()">🛡️ Kalkan (100)</button>
+<button onclick="buySkin()">🎨 Skin (150)</button>
+<button class="secondary" onclick="backMenu()">Menüye Dön</button>
+</div>
+
+<!-- SCORES -->
+<div class="card" id="scores" style="display:none">
+<h2>🏆 Skor Tablosu</h2>
+<ol id="scoreList"></ol>
+<button class="secondary" onclick="backMenu()">Menüye Dön</button>
+</div>
+
+</div>
+
+<script>
+const menu=document.getElementById('menu');
+const gameUI=document.getElementById('game');
+const marketUI=document.getElementById('market');
+const scoresUI=document.getElementById('scores');
+const canvas=document.getElementById('c');
+const ctx=canvas.getContext('2d');
+
+let player='';
+let ship, meteors=[], coinsArr=[];
+let score=0, coins=0;
+let running=false;
+let shield=false;
+let skin='#7dd3fc';
+
+let scores=JSON.parse(localStorage.getItem('scores')||'[]');
+
+function show(el){menu.style.display='none';gameUI.style.display='none';marketUI.style.display='none';scoresUI.style.display='none';el.style.display='block';}
+
+function startGame(){
+  const u=document.getElementById('username').value.trim();
+  if(u.length<2){alert('İsim en az 2 karakter');return;}
+  player=u;
+  coins=+localStorage.getItem('coins_'+player)||0;
+  reset();
+  show(gameUI);
+  running=true;
+  requestAnimationFrame(loop);
+}
+
+function reset(){
+  ship={x:140,y:410,w:30,h:30,vx:0};
+  meteors=[];coinsArr=[];score=0;shield=false;
+}
+
+function openMarket(){show(marketUI);document.getElementById('marketCoins').textContent='Coin: '+coins;}
+function showScores(){
+  show(scoresUI);
+  const list=document.getElementById('scoreList');
+  list.innerHTML=scores.map(s=>`<li>${s.name} — ${s.score}</li>`).join('')||'<li>Skor yok</li>';
+}
+function backMenu(){running=false;show(menu);}
+
+function buyShield(){if(coins<100){alert('Yetersiz coin');return;}coins-=100;shield=true;saveCoins();alert('Kalkan aktif');}
+function buySkin(){if(coins<150){alert('Yetersiz coin');return;}coins-=150;skin=skin==='#7dd3fc'?'#22c55e':'#7dd3fc';saveCoins();}
+function saveCoins(){localStorage.setItem('coins_'+player,coins);}
+
+function spawnMeteor(){const r=12;meteors.push({x:Math.random()*(320-2*r)+r,y:-r,r,vy:2});}
+function spawnCoin(){const r=7;coinsArr.push({x:Math.random()*(320-2*r)+r,y:-r,r,vy:2});}
+
+function loop(){
+  if(!running) return;
+  if(Math.random()<0.03) spawnMeteor();
+  if(Math.random()<0.01) spawnCoin();
+
+  ship.x+=ship.vx;
+  ship.x=Math.max(0,Math.min(320-ship.w,ship.x));
+
+  ctx.clearRect(0,0,320,460);
+  ctx.fillStyle=skin;ctx.fillRect(ship.x,ship.y,ship.w,ship.h);
+
+  ctx.fillStyle='#f97316';
+  meteors.forEach(m=>{m.y+=m.vy;ctx.beginPath();ctx.arc(m.x,m.y,m.r,0,Math.PI*2);ctx.fill();});
+  meteors=meteors.filter(m=>m.y<480);
+
+  ctx.fillStyle='#facc15';
+  coinsArr.forEach(c=>{c.y+=c.vy;ctx.beginPath();ctx.arc(c.x,c.y,c.r,0,Math.PI*2);ctx.fill();});
+  coinsArr=coinsArr.filter(c=>c.y<480);
+
+  // collisions
+  for(const m of meteors){
+    if(hit(m)){
+      if(shield){shield=false;meteors.splice(meteors.indexOf(m),1);break;}
+      gameOver();return;
+    }
+  }
+  for(const c of coinsArr){
+    if(hit(c)){coins+=10;coinsArr.splice(coinsArr.indexOf(c),1);saveCoins();break;}
+  }
+
+  score++;
+  document.getElementById('scoreText').textContent='Skor: '+score;
+  document.getElementById('coinText').textContent='🪙 '+coins;
+
+  requestAnimationFrame(loop);
+}
+
+function hit(o){
+  const cx=Math.max(ship.x,Math.min(o.x,ship.x+ship.w));
+  const cy=Math.max(ship.y,Math.min(o.y,ship.y+ship.h));
+  const dx=o.x-cx, dy=o.y-cy;
+  return dx*dx+dy*dy<o.r*o.r;
+}
+
+function gameOver(){
+  running=false;
+  const ex=scores.find(s=>s.name===player);
+  if(ex){ex.score=Math.max(ex.score,score);}else{scores.push({name:player,score});}
+  scores.sort((a,b)=>b.score-a.score);scores=scores.slice(0,10);
+  localStorage.setItem('scores',JSON.stringify(scores));
+  alert('Oyun bitti! Skor: '+score);
+  show(menu);
+}
+
+window.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')ship.vx=-5;if(e.key==='ArrowRight')ship.vx=5;});
+window.addEventListener('keyup',()=>ship.vx=0);
+</script>
+</body>
+</html>
